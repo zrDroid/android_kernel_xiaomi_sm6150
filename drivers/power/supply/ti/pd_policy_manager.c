@@ -397,6 +397,7 @@ static int usbpd_config_max_vbat(struct usbpd_pm *pdpm)
 static void usbpd_pm_update_cp_status(struct usbpd_pm *pdpm)
 {
 	int ret;
+	bool voltage_valid = true;
 	union power_supply_propval val = {0,};
 
 	usbpd_check_cp_psy(pdpm);
@@ -418,11 +419,15 @@ static void usbpd_pm_update_cp_status(struct usbpd_pm *pdpm)
 			POWER_SUPPLY_PROP_TI_BATTERY_VOLTAGE, &val);
 	if (!ret)
 		pdpm->cp.vbat_volt = val.intval;
+	else
+		voltage_valid = false;
 
 	ret = power_supply_get_property(pdpm->cp_psy,
 			POWER_SUPPLY_PROP_TI_BUS_VOLTAGE, &val);
 	if (!ret)
 		pdpm->cp.vbus_volt = val.intval;
+	else
+		voltage_valid = false;
 
 	ret = power_supply_get_property(pdpm->cp_psy,
 			POWER_SUPPLY_PROP_TI_BUS_CURRENT, &val);
@@ -459,7 +464,7 @@ static void usbpd_pm_update_cp_status(struct usbpd_pm *pdpm)
 	if (!ret)
 		pdpm->cp.bus_error_status = val.intval;
 	else if (ret == -EINVAL || ret == -EOPNOTSUPP)
-		pdpm->cp.bus_error_status = -EOPNOTSUPP;
+		pdpm->cp.bus_error_status = voltage_valid ? -EOPNOTSUPP : -EIO;
 
 	usbpd_check_bms_psy(pdpm);
 	if (pdpm->bms_psy) {
@@ -1138,6 +1143,13 @@ static int usbpd_pm_sm(struct usbpd_pm *pdpm)
 	int thermal_level = 0;
 	static int curr_fcc_lmt, curr_ibus_lmt, retry_count;
 	static int request_fail_count = 0;
+
+	/* Without the native bus-status register, do not tune from stale ADC data. */
+	if (pdpm->cp.bus_error_status == -EIO &&
+	    pdpm->state != PD_PM_STATE_FC2_EXIT) {
+		recover = false;
+		usbpd_pm_move_state(pdpm, PD_PM_STATE_FC2_EXIT);
+	}
 
 	switch (pdpm->state) {
 	case PD_PM_STATE_ENTRY:

@@ -346,6 +346,7 @@ static void cp_get_batt_capacity(void)
 static void cp_update_fc_status(void)
 {
 	int ret;
+	bool voltage_valid = true;
 	struct power_supply *psy;
 	union power_supply_propval val = {0,};
 
@@ -356,6 +357,8 @@ static void cp_update_fc_status(void)
 	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TI_BATTERY_VOLTAGE, &val);
 	if (!ret)
 		pm_state.bq2597x.vbat_volt = val.intval;
+	else
+		voltage_valid = false;
 
 	/*ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TI_BATTERY_CURRENT, &val);
 	if (!ret)
@@ -364,6 +367,8 @@ static void cp_update_fc_status(void)
 	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TI_BUS_VOLTAGE, &val);
 	if (!ret)
 		pm_state.bq2597x.vbus_volt = val.intval;
+	else
+		voltage_valid = false;
 
 	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TI_BUS_CURRENT, &val);
 	if (!ret)
@@ -393,7 +398,7 @@ static void cp_update_fc_status(void)
 	if (!ret)
 		pm_state.bq2597x.bus_error_status = val.intval;
 	else if (ret == -EINVAL || ret == -EOPNOTSUPP)
-		pm_state.bq2597x.bus_error_status = -EOPNOTSUPP;
+		pm_state.bq2597x.bus_error_status = voltage_valid ? -EOPNOTSUPP : -EIO;
 
 	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TI_CHARGE_MODE, &val);
 	if (!ret)
@@ -934,6 +939,14 @@ void cp_statemachine(unsigned int port)
 		pm_state.is_temp_out_fc2_range = false;
 		cp_set_fake_hvdcp3(false);
 		cp_move_state(CP_STATE_ENTRY);
+	}
+
+	/* The ADC-only path needs a current voltage measurement to tune safely. */
+	if (pm_state.bq2597x.bus_error_status == -EIO &&
+	    pm_state.state >= CP_STATE_FLASH2_ENTRY &&
+	    pm_state.state <= CP_STATE_FLASH2_DELAY) {
+		recovery = false;
+		cp_move_state(CP_STATE_SW_ENTRY);
 	}
 
 	switch (pm_state.state) {

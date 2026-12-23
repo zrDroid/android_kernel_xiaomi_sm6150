@@ -933,6 +933,8 @@ static int ln8000_charger_get_property(struct power_supply *psy,
 {
     struct ln8000_info *info = power_supply_get_drvdata(psy);
 
+    int ret;
+
     switch (prop) {
     case POWER_SUPPLY_PROP_CHARGING_ENABLED:
         val->intval = psy_chg_get_charging_enabled(info);
@@ -952,7 +954,9 @@ static int ln8000_charger_get_property(struct power_supply *psy,
         val->intval = ln8000_get_iin_limit(info);
         break;
     case POWER_SUPPLY_PROP_TI_BATTERY_PRESENT:
-        ln8000_get_adc_data(info, LN8000_ADC_CH_VBAT, &info->vbat_uV);
+        ret = ln8000_get_adc_data(info, LN8000_ADC_CH_VBAT, &info->vbat_uV);
+        if (ret < 0)
+            return ret;
         if (info->vbat_uV > LN8000_ADC_VBAT_MIN) {
             val->intval = 1;    /* detected battery */
         } else {
@@ -964,11 +968,15 @@ static int ln8000_charger_get_property(struct power_supply *psy,
         val->intval = !(info->vac_unplug);
         break;
     case POWER_SUPPLY_PROP_TI_BATTERY_VOLTAGE:
-        ln8000_get_adc_data(info, LN8000_ADC_CH_VBAT, &info->vbat_uV);
+        ret = ln8000_get_adc_data(info, LN8000_ADC_CH_VBAT, &info->vbat_uV);
+        if (ret < 0)
+            return ret;
         val->intval = info->vbat_uV/1000;
         break;
     case POWER_SUPPLY_PROP_TI_BATTERY_CURRENT:  /* ln8000 not support IBAT_ADC */
-        ln8000_get_adc_data(info, LN8000_ADC_CH_IIN, &info->iin_uA);
+        ret = ln8000_get_adc_data(info, LN8000_ADC_CH_IIN, &info->iin_uA);
+        if (ret < 0)
+            return ret;
         val->intval = (info->iin_uA * 2)/1000;         /* return to IBUS_ADC x 2 */
         break;
     case POWER_SUPPLY_PROP_TI_BATTERY_TEMPERATURE:
@@ -981,11 +989,15 @@ static int ln8000_charger_get_property(struct power_supply *psy,
         }
         break;
     case POWER_SUPPLY_PROP_TI_BUS_VOLTAGE:
-        ln8000_get_adc_data(info, LN8000_ADC_CH_VIN, &info->vbus_uV);
+        ret = ln8000_get_adc_data(info, LN8000_ADC_CH_VIN, &info->vbus_uV);
+        if (ret < 0)
+            return ret;
         val->intval = info->vbus_uV/1000;
         break;
     case POWER_SUPPLY_PROP_TI_BUS_CURRENT:
-        ln8000_get_adc_data(info, LN8000_ADC_CH_IIN, &info->iin_uA);
+        ret = ln8000_get_adc_data(info, LN8000_ADC_CH_IIN, &info->iin_uA);
+        if (ret < 0)
+            return ret;
         val->intval = info->iin_uA/1000;
         break;
     case POWER_SUPPLY_PROP_TI_BUS_TEMPERATURE:
