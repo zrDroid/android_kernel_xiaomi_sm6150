@@ -628,7 +628,6 @@ static int ln8000_update_opmode(struct ln8000_info *info)
         info->op_mode = op_mode;
     }
 
-    return;
     return 0;
 }
 
