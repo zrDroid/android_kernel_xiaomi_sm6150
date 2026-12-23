@@ -7,6 +7,97 @@ And public attribution of xiaomi platforms(like F3 and so and)
 #include "../xiaomi-sdmmagpie-common.dtsi"
 #include "sweet-sdmmagpie-camera-sensor.dtsi"
 
+/*
+ * The common magpie tables contain frequency/power pairs, not capacities.
+ * Select the frequency-based model for sweet, and use the measured SM7150-AC
+ * data (crDroid 9585737b1382 / freqbench c8bf203bca75), including 2304 MHz.
+ * Keep other devices' tables and the physical OSM frequency LUT unchanged.
+ */
+&CPU0 {
+	freq-energy-model;
+};
+
+&CPU1 {
+	freq-energy-model;
+};
+
+&CPU2 {
+	freq-energy-model;
+};
+
+&CPU3 {
+	freq-energy-model;
+};
+
+&CPU4 {
+	freq-energy-model;
+};
+
+&CPU5 {
+	freq-energy-model;
+};
+
+&CPU6 {
+	freq-energy-model;
+};
+
+&CPU7 {
+	freq-energy-model;
+};
+
+&CPU_COST_0 {
+	busy-cost-data = <
+		300000	37
+		576000	51
+		768000	61
+		1017600	78
+		1248000	95
+		1324800	101
+		1497600	112
+		1612800	120
+		1708800	130
+		1804800	148
+	>;
+};
+
+&CPU_COST_1 {
+	busy-cost-data = <
+		300000	80
+		652800	139
+		806400	165
+		979200	214
+		1094400	249
+		1209600	280
+		1324800	329
+		1555200	427
+		1708800	510
+		1843200	581
+		1939200	649
+		2169600	836
+		2208000	875
+		2304000	995
+	>;
+};
+
+&CLUSTER_COST_1 {
+	busy-cost-data = <
+		300000	19
+		652800	21
+		806400	21
+		979200	25
+		1094400	26
+		1209600	32
+		1324800	33
+		1555200	41
+		1708800	43
+		1843200	49
+		1939200	50
+		2169600	60
+		2208000	61
+		2304000	62
+	>;
+};
+
 &soc {
 	/*
 	touch_vddio_vreg: touch_vddio_vreg {
