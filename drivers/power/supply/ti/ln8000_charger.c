@@ -1092,32 +1092,54 @@ static int psy_chg_set_present(struct ln8000_info *info, int val)
 
 static int psy_chg_set_bus_protection_for_qc3(struct ln8000_info *info, int hvdcp3_type)
 {
+    int ret;
+
 	ln_info("hvdcp3_type: %d\n", hvdcp3_type);
 
 	if (hvdcp3_type == HVDCP3_CLASSA_18W) {
-        ln8000_set_vac_ovp(info, BUS_OVP_FOR_QC);
+        ret = ln8000_set_vac_ovp(info, BUS_OVP_FOR_QC);
+        if (ret < 0)
+            return ret;
         info->vin_ovp_alarm_th = BUS_OVP_ALARM_FOR_QC;
-        ln8000_set_iin_limit(info, BUS_OCP_FOR_QC_CLASS_A - 700000);
+        ret = ln8000_set_iin_limit(info, BUS_OCP_FOR_QC_CLASS_A - 700000);
+        if (ret < 0)
+            return ret;
         info->iin_ocp_alarm_th = BUS_OCP_ALARM_FOR_QC_CLASS_A;
 	} else if (hvdcp3_type == HVDCP3_CLASSB_27W) {
-        ln8000_set_vac_ovp(info, BUS_OVP_FOR_QC);
+        ret = ln8000_set_vac_ovp(info, BUS_OVP_FOR_QC);
+        if (ret < 0)
+            return ret;
         info->vin_ovp_alarm_th = BUS_OVP_ALARM_FOR_QC;
-        ln8000_set_iin_limit(info, BUS_OCP_FOR_QC_CLASS_B - 700000);
+        ret = ln8000_set_iin_limit(info, BUS_OCP_FOR_QC_CLASS_B - 700000);
+        if (ret < 0)
+            return ret;
         info->iin_ocp_alarm_th = BUS_OCP_ALARM_FOR_QC_CLASS_B;
 	} else if (hvdcp3_type == HVDCP3P5_CLASSA_18W) {
-        ln8000_set_vac_ovp(info, BUS_OVP_FOR_QC);
+        ret = ln8000_set_vac_ovp(info, BUS_OVP_FOR_QC);
+        if (ret < 0)
+            return ret;
         info->vin_ovp_alarm_th = BUS_OVP_ALARM_FOR_QC;
-        ln8000_set_iin_limit(info, BUS_OCP_FOR_QC3P5_CLASS_A - 700000);
+        ret = ln8000_set_iin_limit(info, BUS_OCP_FOR_QC3P5_CLASS_A - 700000);
+        if (ret < 0)
+            return ret;
         info->iin_ocp_alarm_th = BUS_OCP_ALARM_FOR_QC3P5_CLASS_A;
 	} else if (hvdcp3_type == HVDCP3P5_CLASSB_27W) {
-        ln8000_set_vac_ovp(info, BUS_OVP_FOR_QC);
+        ret = ln8000_set_vac_ovp(info, BUS_OVP_FOR_QC);
+        if (ret < 0)
+            return ret;
         info->vin_ovp_alarm_th = BUS_OVP_ALARM_FOR_QC;
-        ln8000_set_iin_limit(info, BUS_OCP_FOR_QC3P5_CLASS_B - 700000);
+        ret = ln8000_set_iin_limit(info, BUS_OCP_FOR_QC3P5_CLASS_B - 700000);
+        if (ret < 0)
+            return ret;
         info->iin_ocp_alarm_th = BUS_OCP_ALARM_FOR_QC3P5_CLASS_B;
 	} else {
-        ln8000_set_vac_ovp(info, info->pdata->bus_ovp_th);
+        ret = ln8000_set_vac_ovp(info, info->pdata->bus_ovp_th);
+        if (ret < 0)
+            return ret;
         info->vin_ovp_alarm_th = info->pdata->bus_ovp_alarm_th;
-        ln8000_set_iin_limit(info, info->pdata->bus_ocp_th - 700000);
+        ret = ln8000_set_iin_limit(info, info->pdata->bus_ocp_th - 700000);
+        if (ret < 0)
+            return ret;
         info->iin_ocp_alarm_th = info->pdata->bus_ocp_alarm_th;
 	}
 

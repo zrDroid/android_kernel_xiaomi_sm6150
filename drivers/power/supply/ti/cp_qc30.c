@@ -351,8 +351,11 @@ static void cp_update_fc_status(void)
 	union power_supply_propval val = {0,};
 
 	psy = cp_get_fc_psy();
-	if (!psy)
+	if (!psy) {
+		if (pm_state.bq2597x.bus_error_status == -EOPNOTSUPP)
+			pm_state.bq2597x.bus_error_status = -EIO;
 		return;
+	}
 
 	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TI_BATTERY_VOLTAGE, &val);
 	if (!ret)
@@ -399,6 +402,9 @@ static void cp_update_fc_status(void)
 		pm_state.bq2597x.bus_error_status = val.intval;
 	else if (ret == -EINVAL || ret == -EOPNOTSUPP)
 		pm_state.bq2597x.bus_error_status = voltage_valid ? -EOPNOTSUPP : -EIO;
+	else if (!voltage_valid &&
+		 pm_state.bq2597x.bus_error_status == -EOPNOTSUPP)
+		pm_state.bq2597x.bus_error_status = -EIO;
 
 	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TI_CHARGE_MODE, &val);
 	if (!ret)
@@ -945,6 +951,8 @@ void cp_statemachine(unsigned int port)
 	if (pm_state.bq2597x.bus_error_status == -EIO &&
 	    pm_state.state >= CP_STATE_FLASH2_ENTRY &&
 	    pm_state.state <= CP_STATE_FLASH2_DELAY) {
+		retry_enable_bq_count = 5;
+		pm_state.sw_fc2_init_fail = true;
 		recovery = false;
 		cp_move_state(CP_STATE_SW_ENTRY);
 	}
@@ -975,7 +983,9 @@ void cp_statemachine(unsigned int port)
 		sys_config.ibat_minus_deviation_val = HVDCP3_IBAT_MINUS_DEV_VAL;
 		sys_config.ibat_plus_deviation_val = HVDCP3_IBAT_PLUS_DEV_VAL;
 		pm_state.batt_cell_volt_triggered = false;
-		cp_set_qc_bus_protections(HVDCP3_NONE);
+		ret = cp_set_qc_bus_protections(HVDCP3_NONE);
+		if (ret < 0 && ret != -ENODEV)
+			pr_err("Failed to restore default QC protection on disconnect: %d\n", ret);
 		break;
 
 	case CP_STATE_ENTRY:
@@ -1082,12 +1092,12 @@ void cp_statemachine(unsigned int port)
 			sys_config.bat_curr_lp_lmt = HVDCP3_CLASS_B_BAT_CURRENT_MA;
 			sys_config.bus_curr_lp_lmt = HVDCP3_CLASS_B_BUS_CURRENT_MA;
 			pm_state.ibus_lmt_curr = sys_config.bus_curr_lp_lmt;
-			cp_set_qc_bus_protections(HVDCP3_CLASSB_27W);
+			ret = cp_set_qc_bus_protections(HVDCP3_CLASSB_27W);
 		} else if (pm_state.hvdcp3_type == HVDCP3_CLASSA_18W) {		// QC3.0 18W
 			sys_config.bat_curr_lp_lmt = HVDCP3_CLASS_A_BAT_CURRENT_MA;
 			sys_config.bus_curr_lp_lmt = HVDCP3_CLASS_A_BUS_CURRENT_MA;
 			pm_state.ibus_lmt_curr = sys_config.bus_curr_lp_lmt;
-			cp_set_qc_bus_protections(HVDCP3_CLASSA_18W);
+			ret = cp_set_qc_bus_protections(HVDCP3_CLASSA_18W);
 		} else if (pm_state.hvdcp3_type == HVDCP3P5_CLASSB_27W) {	// QC3.5 27W
 			sys_config.ibus_minus_deviation_val = HVDCP3P5_IBUS_MINUS_DEV_VAL;
 			sys_config.ibus_plus_deviation_val = HVDCP3P5_IBUS_PLUS_DEV_VAL;
@@ -1096,7 +1106,7 @@ void cp_statemachine(unsigned int port)
 			sys_config.bat_curr_lp_lmt = HVDCP3P5_CLASS_B_BAT_CURRENT_MA;
 			sys_config.bus_curr_lp_lmt = HVDCP3P5_CLASS_B_BUS_CURRENT_MA;
 			pm_state.ibus_lmt_curr = sys_config.bus_curr_lp_lmt;
-			cp_set_qc_bus_protections(HVDCP3P5_CLASSB_27W);
+			ret = cp_set_qc_bus_protections(HVDCP3P5_CLASSB_27W);
 		} else if (pm_state.hvdcp3_type == HVDCP3P5_CLASSA_18W) {	// QC3.5 18W
 			sys_config.ibus_minus_deviation_val = HVDCP3P5_IBUS_MINUS_DEV_VAL;
 			sys_config.ibus_plus_deviation_val = HVDCP3P5_IBUS_PLUS_DEV_VAL;
@@ -1105,14 +1115,31 @@ void cp_statemachine(unsigned int port)
 			sys_config.bat_curr_lp_lmt = HVDCP3P5_CLASS_A_BAT_CURRENT_MA;
 			sys_config.bus_curr_lp_lmt = HVDCP3P5_CLASS_A_BUS_CURRENT_MA;
 			pm_state.ibus_lmt_curr = sys_config.bus_curr_lp_lmt;
-			cp_set_qc_bus_protections(HVDCP3P5_CLASSA_18W);
+			ret = cp_set_qc_bus_protections(HVDCP3P5_CLASSA_18W);
 		} else {
-			cp_set_qc_bus_protections(HVDCP3_NONE);
+			ret = cp_set_qc_bus_protections(HVDCP3_NONE);
+		}
+		if (ret < 0) {
+			pr_err("Failed to set QC bus protection: %d; use switch charging\n", ret);
+			/* Exhaust the existing retry budget until disconnect. */
+			retry_enable_bq_count = 5;
+			pm_state.sw_fc2_init_fail = true;
+			recovery = false;
+			cp_move_state(CP_STATE_SW_ENTRY);
 		}
 		break;
 
 	case CP_STATE_FLASH2_ENTRY_1:
 		cp_update_fc_status();
+		/* This second read may fail after the outer state-machine check. */
+		if (pm_state.bq2597x.bus_error_status == -EIO) {
+			pr_err("Failed to refresh charge-pump ADC; use switch charging\n");
+			retry_enable_bq_count = 5;
+			pm_state.sw_fc2_init_fail = true;
+			recovery = false;
+			cp_move_state(CP_STATE_SW_ENTRY);
+			break;
+		}
 #ifdef CONFIG_K6_CHARGE
 		if (pm_state.bq2597x.bus_error_status == VBUS_ERROR_LOW ||
 				pm_state.bq2597x.vbus_volt < pm_state.bq2597x.vbat_volt * 2 + 150) {
@@ -1260,6 +1287,8 @@ void cp_statemachine(unsigned int port)
 
 static void cp_workfunc(struct work_struct *work)
 {
+	int ret;
+
 	cp_get_usb_type();
 
 	cp_update_sw_status();
@@ -1271,7 +1300,9 @@ static void cp_workfunc(struct work_struct *work)
 	pr_info("usb_present:%d, usb_type:%d\n", pm_state.usb_present, pm_state.usb_type);
 	/* check whether usb is present */
 	if (pm_state.usb_present == 0) {
-		cp_set_qc_bus_protections(HVDCP3_NONE);
+		ret = cp_set_qc_bus_protections(HVDCP3_NONE);
+		if (ret < 0 && ret != -ENODEV)
+			pr_err("Failed to restore default QC protection: %d\n", ret);
 		cp_set_fake_hvdcp3(false);
 		return;
 	}
