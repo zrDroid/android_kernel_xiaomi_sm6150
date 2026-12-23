@@ -392,6 +392,8 @@ static void cp_update_fc_status(void)
 	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TI_BUS_ERROR_STATUS, &val);
 	if (!ret)
 		pm_state.bq2597x.bus_error_status = val.intval;
+	else if (ret == -EINVAL || ret == -EOPNOTSUPP)
+		pm_state.bq2597x.bus_error_status = -EOPNOTSUPP;
 
 	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TI_CHARGE_MODE, &val);
 	if (!ret)
@@ -1146,11 +1148,17 @@ void cp_statemachine(unsigned int port)
 
 	case CP_STATE_FLASH2_ENTRY_3:
 #ifdef CONFIG_K6_CHARGE
-		if (pm_state.bq2597x.bus_error_status == VBUS_ERROR_HIGH) {
+		if (pm_state.bq2597x.bus_error_status == VBUS_ERROR_HIGH ||
+		    (pm_state.bq2597x.bus_error_status == -EOPNOTSUPP &&
+		     pm_state.bq2597x.vbus_volt > pm_state.bq2597x.vbat_volt * 2 +
+		     BUS_VOLT_INIT_UP + 200)) {
 			pr_err("vvbus=%d, too high to open cp switcher, decrease it.\n",
 					pm_state.bq2597x.vbus_volt);
 			cp_tune_vbus_volt(VOLT_DOWN);
-		} else if (pm_state.bq2597x.bus_error_status == VBUS_ERROR_LOW) {
+		} else if (pm_state.bq2597x.bus_error_status == VBUS_ERROR_LOW ||
+			   (pm_state.bq2597x.bus_error_status == -EOPNOTSUPP &&
+			    pm_state.bq2597x.vbus_volt < pm_state.bq2597x.vbat_volt * 2 +
+			    BUS_VOLT_INIT_UP - 50)) {
 			pr_err("vvbus=%d, too low to open cp switcher, increase it.\n",
 					pm_state.bq2597x.vbus_volt);
 			cp_tune_vbus_volt(VOLT_UP);
