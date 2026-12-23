@@ -1402,10 +1402,11 @@ static int bq2597x_detect_device(struct bq2597x *bq)
 	u8 data;
 
 	ret = bq2597x_read_byte(bq, BQ2597X_REG_13, &data);
-	if (ret == 0) {
-		bq->part_no = (data & BQ2597X_DEV_ID_MASK);
-		bq->part_no >>= BQ2597X_DEV_ID_SHIFT;
-	}
+	if (ret)
+		return ret;
+
+	bq->part_no = (data & BQ2597X_DEV_ID_MASK);
+	bq->part_no >>= BQ2597X_DEV_ID_SHIFT;
 
 	if (data == SC8551_DEVICE_ID)
 		bq->chip_vendor = SC8551;
@@ -2402,14 +2403,20 @@ static int bq2597x_charger_probe(struct i2c_client *client,
 	struct bq2597x *bq;
 	const struct of_device_id *match;
 	struct device_node *node = client->dev.of_node;
+	unsigned short orig_addr = client->addr;
 	int ret;
 
 	ret = i2c_smbus_read_byte_data(client, BQ2597X_REG_13);
 	if (ret < 0) {
+		int first_err = ret;
+
 		client->addr = 0x65;
 		ret = i2c_smbus_read_byte_data(client, BQ2597X_REG_13);
 		if (ret < 0) {
-			bq_err("failed to communicate with chip\n")
+			dev_err(&client->dev,
+				"chip ID reads failed: 0x%02x: %d, 0x65: %d\n",
+				orig_addr, first_err, ret);
+			client->addr = orig_addr;
 			return -ENODEV;
 		}
 		parallel_mode_wa = true;
