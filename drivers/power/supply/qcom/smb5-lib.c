@@ -1460,7 +1460,10 @@ static int smblib_notifier_call(struct notifier_block *nb,
 				pr_err("Couldn't get batt verify status rc=%d\n", rc);
 			}
 			chg->batt_verified = pval.intval;
-			pr_err("batt_verified =%d\n", chg->batt_verified);
+			if (!rc && pval.intval == 1)
+				pr_debug("batt_verified =%d\n", chg->batt_verified);
+			else
+				pr_err("batt_verified =%d\n", chg->batt_verified);
 			schedule_work(&chg->batt_verify_update_work);
 #endif
 			schedule_work(&chg->bms_update_work);
